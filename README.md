@@ -8,7 +8,34 @@ Detect vulnerabilities with static analysis, fix them with AI, and verify every 
 > (upload, Semgrep, Gemini, verification) is not built yet; the app pages show empty states
 > until those backend endpoints exist.
 
----
+--- 
+
+# how to run the frontend 
+
+```bash
+# Navigate to the frontend directory
+cd frontend
+
+# Install dependencies
+npm install
+
+# Start the development server
+npm run dev
+```
+
+# how to run the backend 
+
+```bash
+# Navigate to the backend directory
+cd backend
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Start the development server
+uvicorn app.main:app --reload
+```
+
 
 ## Tech stack
 
@@ -87,6 +114,8 @@ SecureFix_Ai/
 │       │   ├── ui/
 │       │   │   ├── Icons.jsx      Icon set + SecureFix logo
 │       │   │   ├── Elements.jsx   Badges, Card, PageHeader, EmptyState, LoadingScreen, …
+│       │   │   ├── Charts.jsx     Donut, severity bar, trend chart, evaluation bars
+│       │   │   ├── DiffView.jsx   Before / after code diff
 │       │   │   ├── QuickCheck.jsx In-browser "paste code and check" demo
 │       │   │   ├── Faq.jsx        Expandable FAQ list
 │       │   │   └── Reveal.jsx     Fade-in-on-scroll wrapper
@@ -95,9 +124,10 @@ SecureFix_Ai/
 │       │       └── LoopDiagram.jsx Login page: animated Detect → Fix → Verify ring
 │       │
 │       └── pages/
-│           ├── public/            Landing, How it works (docs)
+│           ├── public/            Landing, How it works (docs), Services
 │           ├── auth/              Login/Signup/Forgot, Reset password, Verify email, Unauthorized
-│           ├── app/               Dashboard, New scan, Scan progress, Settings, Admin
+│           ├── app/               Dashboard, Projects, New scan, Scan progress, Findings,
+│           │                      Verification, Report, History, Evaluation, Settings, Admin
 │           └── NotFoundPage.jsx   404
 │
 ├── backend/                      FastAPI app
@@ -127,16 +157,24 @@ SecureFix_Ai/
 |---|---|---|
 | Public | `/` | Landing (includes the in-browser quick code check) |
 | | `/how-it-works` | Workflow, languages, verification logic, FAQ |
+| | `/services` | What each part of the pipeline does, with live status |
+| | `/evaluation-results` | Public evaluation results |
 | Auth | `/login`, `/signup`, `/forgot-password` | Email + Google sign in |
 | | `/reset-password`, `/verify-email`, `/unauthorized` | Account flows |
 | App | `/dashboard` | Greeting, stats, recent scans |
+| | `/projects` | Projects with health score and severity counts |
 | | `/scans/new` | Upload .zip, language, privacy notice |
 | | `/scans/:id/progress` | Extract → Semgrep → AI → Verify tracker |
+| | `/findings`, `/findings/:id` | Filterable findings list, finding detail with AI fix diff |
+| | `/verifications`, `/findings/:id/verification` | Verification results (re-scan + syntax check) |
+| | `/report` | Security report (printable) |
+| | `/history` | Compare two scans |
+| | `/evaluation` | Detection and fix accuracy on test apps |
 | | `/settings` | Profile + change password |
 | | `/admin` | Admin-only backend check |
 
-**Planned (shown in the menus as "Soon", no page yet):** Services, Results (public);
-Projects, Findings, Verification, Security report, History & compare, Evaluation (app).
+All app pages read from `DataContext`, which is empty until the scan backend exists,
+so they show empty states for now.
 
 ---
 
