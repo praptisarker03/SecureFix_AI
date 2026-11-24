@@ -15,6 +15,17 @@ class Settings(BaseSettings):
     SUPABASE_ANON_KEY: str = ""
     SUPABASE_JWT_SECRET: Optional[str] = None
     SUPABASE_JWT_AUDIENCE: str = "authenticated"
+    # Secret key the backend uses to write scans and findings (bypasses RLS).
+    # Never expose this to the frontend.
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+
+    # Upload limits
+    MAX_UPLOAD_MB: int = 20          # size of the .zip itself
+    MAX_EXTRACTED_MB: int = 100      # total size after unzipping (zip bomb guard)
+    MAX_FILES: int = 5000            # number of files kept after filtering
+    # Where uploads are extracted, one folder per scan. Empty = the system temp folder.
+    # Keep it outside the backend folder: `uvicorn --reload` restarts on new files there.
+    SCANS_DIR: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -26,6 +37,10 @@ class Settings(BaseSettings):
     @property
     def supabase_auth_url(self) -> str:
         return f"{self.SUPABASE_URL.rstrip('/')}/auth/v1"
+
+    @property
+    def supabase_rest_url(self) -> str:
+        return f"{self.SUPABASE_URL.rstrip('/')}/rest/v1"
 
 
 settings = Settings()

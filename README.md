@@ -4,9 +4,12 @@ Detect vulnerabilities with static analysis, fix them with AI, and verify every 
 
 **The loop:** Upload → Detect (Semgrep) → Fix (Gemini) → Verify (re-scan + syntax check)
 
-> Status: the frontend, authentication and database security are done. The scan pipeline
-> (upload, Semgrep, Gemini, verification) is not built yet; the app pages show empty states
-> until those backend endpoints exist.
+> Status: frontend, authentication, upload and Semgrep scanning work end to end. Uploading a
+> .zip creates a project and scan, Semgrep runs in the background and findings appear in the
+> app. Not built yet: Gemini fixes and fix verification (the "Apply & verify" button).
+>
+> Setup for scanning: run `supabase/migrations/0003_scans.sql` in Supabase and set
+> `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env` (backend only, never in the frontend).
 
 --- 
 

@@ -67,3 +67,6 @@ pnpm-debug.log*
 *.swo
 .DS_Store
 Thumbs.db
+
+# Uploaded projects extracted by the backend
+backend/data/
