@@ -5,7 +5,7 @@ import { Icon } from '../../components/ui/Icons'
 import { Card, PageHeader } from '../../components/ui/Elements'
 import { LANGUAGES } from '../../lib/constants'
 
-const MAX_MB = 50
+const MAX_MB = 20
 
 const LANG_BADGE = { python: 'Py', javascript: 'JS', typescript: 'TS', php: 'PHP', java: 'Java' }
 

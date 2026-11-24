@@ -122,6 +122,7 @@ export function ProgressBar({ value, tone = 'brand' }) {
 }
 
 export function Confidence({ value }) {
+  if (value == null) return <span className="muted">—</span>
   const pct = Math.round(value * 100)
   const label = pct >= 85 ? 'High' : pct >= 60 ? 'Medium' : 'Low'
   return (

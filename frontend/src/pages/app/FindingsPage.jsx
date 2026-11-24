@@ -42,11 +42,11 @@ export function FindingsPage() {
         (!status || f.status === status) &&
         (!project || f.projectId === project) &&
         (!file || f.file === file) &&
-        (!needle || [f.title, f.file, f.cwe, f.owasp, f.rule].some((v) => v.toLowerCase().includes(needle)))
+        (!needle || [f.title, f.file, f.cwe, f.owasp, f.rule].some((v) => v?.toLowerCase().includes(needle)))
     )
     const by = {
       severity: (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
-      confidence: (a, b) => b.confidence - a.confidence,
+      confidence: (a, b) => (b.confidence ?? -1) - (a.confidence ?? -1),
       file: (a, b) => a.file.localeCompare(b.file) || a.line - b.line,
     }[sort]
     return [...list].sort(by)
@@ -159,7 +159,7 @@ export function FindingsPage() {
                       <Link to={`/findings/${f.id}`} className="finding-link">{f.title}</Link>
                       <div className="mono small muted">{f.file}:{f.line}</div>
                     </td>
-                    <td><span className="tag">{f.cwe}</span><div className="small muted">{f.owasp}</div></td>
+                    <td>{f.cwe ? <span className="tag">{f.cwe}</span> : <span className="muted">—</span>}<div className="small muted">{f.owasp}</div></td>
                     <td><Confidence value={f.confidence} /></td>
                     <td><StatusBadge status={f.status} /></td>
                   </tr>

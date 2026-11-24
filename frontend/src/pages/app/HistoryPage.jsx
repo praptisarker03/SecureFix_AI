@@ -33,7 +33,7 @@ function KeyList({ keys, empty, findings }) {
 }
 
 export function HistoryPage() {
-  const { scans, projects, findings } = useData()
+  const { scans, projects, allFindings: findings } = useData()
   const completed = scans.filter((s) => !s.pending).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))
   const [a, setA] = useState(completed[1]?.id || completed[0]?.id)
   const [b, setB] = useState(completed[0]?.id)

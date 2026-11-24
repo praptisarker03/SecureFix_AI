@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { useData } from '../../context/DataContext'
 import { Icon } from '../../components/ui/Icons'
-import { Card, EmptyState, PageHeader, ProgressBar, SeverityCounts } from '../../components/ui/Elements'
+import { Card, EmptyState, LoadingScreen, PageHeader, ProgressBar, SeverityCounts } from '../../components/ui/Elements'
 
 const STEPS = [
   { id: 'extract', label: 'Extract', detail: 'Unpacking archive and filtering source files' },
@@ -21,11 +21,13 @@ function StepDot({ status, number }) {
 
 // Renders whatever the backend reports for the scan:
 //   { status: 'running' | 'done' | 'failed', stage, progress (0-100), log: [], counts }
-// TODO(backend): poll GET /scans/{id} every few seconds while status is 'running'.
+// DataContext polls Supabase every few seconds while the scan is running.
 export function ScanProgressPage() {
   const { scanId } = useParams()
-  const { getScan, getProject } = useData()
+  const { getScan, getProject, loading } = useData()
   const scan = getScan(scanId)
+
+  if (!scan && loading) return <LoadingScreen text="Loading scan…" />
 
   if (!scan) {
     return (

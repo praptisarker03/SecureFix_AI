@@ -39,7 +39,7 @@ export function ReportPage() {
   const fixRate = total ? Math.round((scan.fixed / (total + scan.fixed)) * 100) : 0
   const verifyRate = scan.fixed ? Math.round((scan.verified / scan.fixed) * 100) : 0
   const byOwasp = Object.entries(
-    projectFindings.reduce((acc, f) => ({ ...acc, [f.owasp]: (acc[f.owasp] || 0) + 1 }), {})
+    projectFindings.reduce((acc, f) => ({ ...acc, [f.owasp || 'Not mapped']: (acc[f.owasp || 'Not mapped'] || 0) + 1 }), {})
   ).sort((a, b) => b[1] - a[1])
   const maxOwasp = Math.max(1, ...byOwasp.map(([, n]) => n))
 
@@ -118,7 +118,7 @@ export function ReportPage() {
                 <tr key={f.id}>
                   <td><SeverityBadge severity={f.severity} /></td>
                   <td><strong>{f.title}</strong><div className="mono small muted">{f.file}:{f.line}</div></td>
-                  <td>{f.cwe}</td>
+                  <td>{f.cwe || '—'}</td>
                   <td><StatusBadge status={f.status} /></td>
                 </tr>
               ))}

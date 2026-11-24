@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/api'
 import { Card, PageHeader } from '../../components/ui/Elements'
 
-// Admin-only page. The route is guarded in the UI, and the data comes from a
-// backend endpoint that checks the admin role again on the server.
+
 export function AdminPage() {
   const [state, setState] = useState({ loading: true, data: null, error: '' })
 
