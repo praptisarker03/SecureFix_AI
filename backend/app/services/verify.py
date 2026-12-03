@@ -11,6 +11,7 @@ side by side into a temp folder (before/<path>, after/<path>) and scanned in one
 Semgrep run. Syntax checkers only parse or compile, they never run the code.
 """
 
+import ast
 import re
 import shutil
 import subprocess
@@ -20,6 +21,9 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from pyflakes import checker as pyflakes_checker
+from pyflakes import messages as pyflakes_messages
 
 from app.services.semgrep import SemgrepError, count_by_severity, run_semgrep, to_findings
 
@@ -123,7 +127,31 @@ CHECKERS = {
 }
 
 
+def undefined_names(path: Path) -> Counter:
+    """Names used but never defined or imported (pyflakes; reads the code, never runs it)."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"), path.name)
+    except SyntaxError:
+        return Counter()
+    found = pyflakes_checker.Checker(tree, filename=path.name).messages
+    return Counter(m.message_args[0] for m in found if isinstance(m, pyflakes_messages.UndefinedName))
+
+
 def syntax_check(before_path: Path, after_path: Path, work: Path) -> Dict[str, Any]:
+    result = _compile_check(before_path, after_path, work)
+    if result["ok"] and after_path.suffix.lower() == ".py":
+        # Compiling does not notice a missing import (json.loads without import json),
+        # which would crash at runtime. Only names the patch added count.
+        added = undefined_names(after_path) - undefined_names(before_path)
+        if added:
+            names = ", ".join(f"'{n}'" for n in sorted(added))
+            return {"ok": False, "detail": f"The patch uses {names}, which is not defined or imported in the file."}
+        if not result.get("skipped"):
+            result = {**result, "detail": "The patched file compiles and uses no undefined names."}
+    return result
+
+
+def _compile_check(before_path: Path, after_path: Path, work: Path) -> Dict[str, Any]:
     name, check = CHECKERS.get(after_path.suffix.lower(), (None, None))
     if not check:
         return {"ok": True, "skipped": True, "detail": f"No syntax checker for {after_path.suffix} files."}

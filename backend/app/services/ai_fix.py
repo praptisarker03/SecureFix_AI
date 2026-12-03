@@ -49,6 +49,8 @@ Rules for the fix:
 - Make the smallest change that removes the vulnerability. Do not reformat or rename unrelated code.
 - If an import is needed and it is not in the excerpt, import it inside the replacement where the
   language allows it (for example a local import in Python); otherwise use what is already available.
+- Every name the replacement uses must be defined or imported. The patched file is checked for
+  undefined names, and a fix that uses one is rejected.
 - "explanation": 2-4 sentences for a developer: what is wrong and why the fix removes it.
 - "attack": 1-3 sentences: how an attacker could exploit the original code.
 - "confidence": 0 to 1, how sure you are that the fix removes the vulnerability without breaking the code.

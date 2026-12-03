@@ -56,6 +56,30 @@ def test_python_syntax(tmp_path):
     assert syntax_check(b, a, tmp_path)["ok"] is True
 
 
+def test_python_missing_import_fails(tmp_path):
+    """Regression: Gemini returned json.loads(...) without import json and it passed."""
+    b, a = files(tmp_path, "x.py", "import pickle\ndef f(d):\n    return pickle.loads(d)\n",
+                 "import pickle\ndef f(d):\n    return json.loads(d)\n")
+    result = syntax_check(b, a, tmp_path)
+    assert result["ok"] is False and "'json'" in result["detail"]
+
+
+def test_python_local_import_is_fine(tmp_path):
+    b, a = files(tmp_path, "x.py", "def f(d):\n    return d\n", "def f(d):\n    import json\n    return json.loads(d)\n")
+    assert syntax_check(b, a, tmp_path)["ok"] is True
+
+
+def test_python_names_undefined_before_the_patch_are_not_blamed(tmp_path):
+    # app is defined in another file of the project; only names the patch adds count
+    b, a = files(tmp_path, "x.py", "@app.route('/')\ndef f():\n    return md5(1)\n",
+                 "@app.route('/')\ndef f():\n    return sha256(1)\n")
+    result = syntax_check(b, a, tmp_path)
+    assert result["ok"] is False and "'sha256'" in result["detail"] and "'app'" not in result["detail"]
+    b, a = files(tmp_path, "y.py", "@app.route('/')\ndef f():\n    return 1\n", "@app.route('/')\ndef f():\n    return 2\n")
+    assert syntax_check(b, a, tmp_path)["ok"] is True
+
+
+
 def test_python_check_does_not_run_code(tmp_path):
     marker = tmp_path / "ran"
     b, a = files(tmp_path, "x.py", "", f"open({str(marker)!r}, 'w')\n")

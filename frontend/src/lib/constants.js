@@ -2,7 +2,7 @@ export const SEVERITIES = ['critical', 'high', 'medium', 'low']
 export const SEVERITY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' }
 
 export const LANGUAGES = [
-  { id: 'python', label: 'Python', rules: 'p/python, p/flask, p/django', check: 'python -m py_compile' },
+  { id: 'python', label: 'Python', rules: 'p/python, p/flask, p/django', check: 'py_compile + pyflakes' },
   { id: 'javascript', label: 'JavaScript / Node.js', rules: 'p/javascript, p/nodejs, p/expressjs', check: 'node --check' },
   { id: 'typescript', label: 'TypeScript', rules: 'p/typescript', check: 'tsc --noEmit' },
   { id: 'php', label: 'PHP', rules: 'p/php', check: 'php -l' },
