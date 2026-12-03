@@ -7,7 +7,7 @@ import { HeroEditor } from '../../components/illustrations/HeroEditor'
 import { QuickCheck } from '../../components/ui/QuickCheck'
 
 const LOOP = [
-  { title: 'Upload', text: 'Drop a .zip and pick the language. The archive is unpacked in an isolated temp folder and deleted afterwards.' },
+  { title: 'Upload', text: 'Drop a .zip and pick the language. The archive is unpacked in an isolated temp folder and deleted within 24 hours.' },
   { title: 'Detect', text: 'Semgrep runs the rule packs for that language. Every hit keeps its rule ID, file, line, CWE and OWASP category.' },
   { title: 'Fix', text: 'Gemini gets the snippet around each finding and returns an explanation, an attack scenario and a minimal patch.' },
   { title: 'Verify', text: 'The patched file is scanned again and compiled. The fix only counts when all three checks pass.' },
@@ -77,7 +77,7 @@ const FEATURES = [
 
 const EXTRAS = [
   ['report', 'Exportable report', 'Summary, severity breakdown, fix rates and stated limitations, printable as PDF.'],
-  ['lock', 'Privacy up front', 'You confirm before upload that snippets go to Gemini. Archives are deleted after the scan.'],
+  ['lock', 'Privacy up front', 'You confirm before upload that snippets go to Gemini. Uploaded code is deleted within 24 hours.'],
   ['filter', 'False-positive rules', 'Ignore a path or rule ID once and it stays ignored in future scans.'],
 ]
 

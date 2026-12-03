@@ -6,7 +6,9 @@ Detect vulnerabilities with static analysis, fix them with AI, and verify every 
 
 > Status: frontend, authentication, upload and Semgrep scanning work end to end. Uploading a
 > .zip creates a project and scan, Semgrep runs in the background and findings appear in the
-> app. Not built yet: Gemini fixes and fix verification (the "Apply & verify" button).
+> app. "Generate AI fix" on a finding asks Gemini for a patch (needs `GEMINI_API_KEY` in
+> `backend/.env`), and "Apply & verify" applies it to a copy of the file, re-scans it with
+> Semgrep and syntax-checks it. Not built yet: the Evaluation page and saved false-positive rules.
 >
 > Setup for scanning: run `supabase/migrations/0003_scans.sql` in Supabase and set
 > `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env` (backend only, never in the frontend).
@@ -47,8 +49,8 @@ uvicorn app.main:app --reload
 | Frontend | React 19, React Router 7, Vite 8, plain CSS (no UI framework) |
 | Backend | Python, FastAPI, Uvicorn, Pydantic Settings, PyJWT, httpx |
 | Auth & database | Supabase (Auth + PostgreSQL with Row Level Security) |
-| Static analysis *(planned)* | Semgrep |
-| AI engine *(planned)* | Google Gemini API |
+| Static analysis | Semgrep |
+| AI engine | Google Gemini API |
 | Tests / lint | pytest (backend), ESLint (frontend) |
 
 ---
@@ -66,7 +68,7 @@ FastAPI backend
   │  3. verify JWT signature, expiry, issuer, audience (JWKS)
   │  4. confirm email is verified (asks Supabase), check role
   ▼
-Protected endpoints  ──(planned)──► Semgrep ─► Gemini ─► re-scan
+Protected endpoints  ──► Semgrep ─► Gemini ─► re-scan + syntax check
 
 Supabase Postgres: every table has Row Level Security, so a user can only
 read or change their own rows even with the public anon key.

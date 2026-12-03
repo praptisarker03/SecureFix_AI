@@ -7,9 +7,10 @@ import { Card, Confidence, EmptyState, PageHeader, SeverityBadge, StatusBadge } 
 
 export function FindingDetailPage() {
   const { id } = useParams()
-  const { getFinding, getProject, setFindingStatus, applyFix } = useData()
+  const { getFinding, getProject, setFindingStatus, generateFix, applyFix } = useData()
   const navigate = useNavigate()
   const [copied, setCopied] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [fixError, setFixError] = useState('')
   const f = getFinding(id)
@@ -25,6 +26,20 @@ export function FindingDetailPage() {
   }
 
   const project = getProject(f.projectId)
+  const canFix = f.status === 'open' || f.status === 'fixed'
+  const busy = generating || verifying
+
+  const askGemini = async () => {
+    setGenerating(true)
+    setFixError('')
+    try {
+      await generateFix(f.id)
+    } catch (err) {
+      setFixError(err.message)
+    } finally {
+      setGenerating(false)
+    }
+  }
 
   const applyAndVerify = async () => {
     setVerifying(true)
@@ -86,7 +101,7 @@ export function FindingDetailPage() {
         <Card title="Attack scenario" className="attack-card">
           <div className="attack">
             <Icon name="alert" size={20} />
-            <p>{f.attack || 'The AI step writes an attack scenario here. It is not connected yet.'}</p>
+            <p>{f.attack || 'Generate an AI fix to see how an attacker could exploit this code.'}</p>
           </div>
         </Card>
       </div>
@@ -96,9 +111,18 @@ export function FindingDetailPage() {
         action={
           <div className="row-gap">
             {f.after && <button className="btn btn-sm btn-ghost" onClick={copyPatch}>{copied ? 'Copied' : 'Copy patch'}</button>}
-            <button className="btn btn-sm btn-primary" onClick={applyAndVerify} disabled={verifying || f.status === 'false_positive'}>
-              {verifying ? <><span className="spinner light" /> Verifying…</> : <><Icon name="checkCircle" size={14} /> Apply & verify</>}
-            </button>
+            {canFix && (
+              <button className={`btn btn-sm ${f.after ? 'btn-outline' : 'btn-primary'}`} onClick={askGemini} disabled={busy}>
+                {generating
+                  ? <><span className={`spinner ${f.after ? '' : 'light'}`} /> Asking Gemini…</>
+                  : <><Icon name="sparkles" size={14} /> {f.after ? 'Regenerate' : 'Generate AI fix'}</>}
+              </button>
+            )}
+            {f.after && canFix && (
+              <button className="btn btn-sm btn-primary" onClick={applyAndVerify} disabled={busy}>
+                {verifying ? <><span className="spinner light" /> Verifying…</> : <><Icon name="checkCircle" size={14} /> Apply & verify</>}
+              </button>
+            )}
           </div>
         }
       >
@@ -107,7 +131,7 @@ export function FindingDetailPage() {
           <DiffView before={f.before} after={f.after} file={f.file} />
         ) : (
           <>
-            <p className="muted">No AI fix yet. This is the code Semgrep flagged:</p>
+            <p className="muted">{generating ? 'Gemini is writing a fix for the code below…' : 'No AI fix yet. This is the code Semgrep flagged:'}</p>
             <pre className="log">{f.snippet || `${f.file}, line ${f.line}`}</pre>
           </>
         )}

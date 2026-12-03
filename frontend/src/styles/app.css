@@ -933,6 +933,8 @@ textarea.qc-code::placeholder { color: var(--ink-text-2); }
 .vcheck-mark { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 5px; border-radius: 999px; font-weight: 600; font-size: 13px; }
 .vcheck.ok .vcheck-mark { background: var(--good-bg); color: var(--good); }
 .vcheck.fail .vcheck-mark { background: var(--bad-bg); color: var(--bad); }
+.vcheck.skip { border-top-color: var(--sev-medium); }
+.vcheck.skip .vcheck-mark { background: var(--warn-bg); color: var(--warn); }
 .vcheck h3 { font-size: 17px; }
 .vcheck p:last-child { font-size: 14px; }
 .scan-compare { display: grid; grid-template-columns: 1fr auto 1fr 200px; gap: 16px; align-items: center; }
@@ -948,6 +950,7 @@ textarea.qc-code::placeholder { color: var(--ink-text-2); }
 .tick { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; font-size: 13px; }
 .tick.ok { color: var(--good); }
 .tick.fail { color: var(--bad); }
+.tick.skip { color: var(--warn); }
 .chart { display: flex; flex-direction: column; gap: 12px; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--text-2); }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }

@@ -12,12 +12,14 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # Rule packs per language (kept in sync with LANGUAGES in frontend/src/lib/constants.js).
 # p/security-audit adds broader checks such as eval() on user input.
+# Pack names are checked at https://semgrep.dev/c/p/<name>: one missing pack makes
+# Semgrep scan nothing, which run_semgrep reports as an error (see _config_errors).
 RULESETS = {
     "python": ["p/python", "p/flask", "p/django"],
-    "javascript": ["p/javascript", "p/nodejs", "p/express"],
+    "javascript": ["p/javascript", "p/nodejs", "p/expressjs"],
     "typescript": ["p/typescript", "p/javascript"],
     "php": ["p/php"],
-    "java": ["p/java", "p/spring"],
+    "java": ["p/java", "p/findsecbugs"],
 }
 COMMON_RULESETS = ["p/security-audit"]
 
@@ -69,7 +71,25 @@ def run_semgrep(folder: Path, language: str) -> Dict[str, Any]:
     except json.JSONDecodeError as exc:
         detail = (proc.stderr or proc.stdout or "no output").strip()[-300:]
         raise SemgrepError(f"Semgrep failed (exit {proc.returncode}): {detail}") from exc
+
+    problems = _config_errors(output)
+    if problems:
+        raise SemgrepError(f"Semgrep could not load its rules: {problems[0][:200]}")
     return output
+
+
+def _config_errors(output: Dict[str, Any]) -> List[str]:
+    """Errors that stop the whole scan (a missing rule pack, an invalid rule).
+
+    Semgrep still prints JSON then, with no results, so without this check a
+    broken configuration looks like a clean scan.
+    """
+    problems = []
+    for error in output.get("errors") or []:
+        message = str(error.get("message", ""))
+        if error.get("type") in ("SemgrepError", "InvalidRuleSchemaError", "RuleParseError") or "configuration" in message.lower():
+            problems.append(message.strip() or str(error.get("type")))
+    return problems
 
 
 # ---------------------------------------------------------------------------

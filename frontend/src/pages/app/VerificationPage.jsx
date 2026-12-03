@@ -47,6 +47,7 @@ export function VerificationPage() {
 
   const v = f.verification
   const passedCount = CHECKS.filter((c) => v[c.key].ok).length
+  const skipped = CHECKS.filter((c) => v[c.key].skipped)
   const passed = v.status === 'passed'
 
   return (
@@ -65,6 +66,10 @@ export function VerificationPage() {
           <p>
             {passedCount} of 3 checks passed in {v.durationSec} s.{' '}
             {passed ? 'The vulnerability is no longer detected and the code still compiles.' : 'Review the failed check below before applying this fix.'}
+            {skipped.length > 0 && ` ${skipped.map((c) => c.title).join(', ')} could not be fully checked; see below.`}
+            {v.resolvedBy && (
+              <> Fixed by the same patch as <Link to={`/findings/${v.resolvedBy}/verification`}>another finding on this line</Link>.</>
+            )}
           </p>
         </div>
         {!passed && <Link to={`/findings/${f.id}`} className="btn btn-outline">Regenerate fix</Link>}
@@ -74,12 +79,12 @@ export function VerificationPage() {
         {CHECKS.map((c, i) => {
           const r = v[c.key]
           return (
-            <div key={c.key} className={`vcheck ${r.ok ? 'ok' : 'fail'}`}>
+            <div key={c.key} className={`vcheck ${r.skipped ? 'skip' : r.ok ? 'ok' : 'fail'}`}>
               <div className="vcheck-top">
                 <span className="vcheck-n">Check {i + 1}</span>
                 <span className="vcheck-mark">
-                  <Icon name={r.ok ? 'check' : 'x'} size={20} strokeWidth={2.8} />
-                  {r.ok ? 'Pass' : 'Fail'}
+                  <Icon name={r.skipped ? 'info' : r.ok ? 'check' : 'x'} size={20} strokeWidth={2.8} />
+                  {r.skipped ? 'Skipped' : r.ok ? 'Pass' : 'Fail'}
                 </span>
               </div>
               <h3>{c.title}</h3>
@@ -151,9 +156,9 @@ export function VerificationsListPage() {
                       </td>
                       {CHECKS.map((c) => (
                         <td key={c.key}>
-                          <span className={`tick ${f.verification[c.key].ok ? 'ok' : 'fail'}`}>
-                            <Icon name={f.verification[c.key].ok ? 'check' : 'x'} size={16} strokeWidth={2.6} />
-                            {f.verification[c.key].ok ? 'Pass' : 'Fail'}
+                          <span className={`tick ${f.verification[c.key].skipped ? 'skip' : f.verification[c.key].ok ? 'ok' : 'fail'}`}>
+                            <Icon name={f.verification[c.key].skipped ? 'info' : f.verification[c.key].ok ? 'check' : 'x'} size={16} strokeWidth={2.6} />
+                            {f.verification[c.key].skipped ? 'Skipped' : f.verification[c.key].ok ? 'Pass' : 'Fail'}
                           </span>
                         </td>
                       ))}

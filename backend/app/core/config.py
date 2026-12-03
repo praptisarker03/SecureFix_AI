@@ -26,6 +26,21 @@ class Settings(BaseSettings):
     # Where uploads are extracted, one folder per scan. Empty = the system temp folder.
     # Keep it outside the backend folder: `uvicorn --reload` restarts on new files there.
     SCANS_DIR: str = ""
+    # Uploaded source is kept for the AI fix and verify steps, then deleted when the
+    # scan has no pending findings, or after this many hours at the latest.
+    SOURCE_RETENTION_HOURS: int = 24
+
+    # Google Gemini, for AI fixes (https://aistudio.google.com/apikey). Backend only.
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.6-flash"
+    # Tried when GEMINI_MODEL is overloaded or times out. Empty = no fallback.
+    GEMINI_FALLBACK_MODEL: str = "gemini-3.5-flash-lite"
+
+    # Per-user limits (0 = no limit), so one user cannot spend the whole Gemini
+    # quota or keep the server busy with re-scans
+    AI_FIX_PER_MINUTE: int = 5
+    AI_FIX_PER_DAY: int = 100
+    VERIFY_PER_MINUTE: int = 10
 
     model_config = SettingsConfigDict(
         env_file=".env",

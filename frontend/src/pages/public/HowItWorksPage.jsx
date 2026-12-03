@@ -18,7 +18,7 @@ const CHECKS = [
 ]
 
 const FAQ = [
-  ['Is my code stored?', 'No. The upload is extracted to a temporary folder and deleted when the scan ends. Only findings, the snippet around each finding and the generated patches are saved to your account.'],
+  ['Is my code stored?', 'Only for a short time. The upload is extracted to a temporary folder and kept so fixes can be applied and verified. It is deleted once every finding is verified or dismissed, when a scan finds nothing, or after 24 hours at the latest. Only findings, the snippet around each finding and the generated patches are saved to your account.'],
   ['What is sent to Gemini?', 'Only the lines around each finding (about ±20 lines) plus the rule message. Whole files and the full repository are never sent. You confirm this on the upload screen.'],
   ['Does "verified" mean the code is secure?', 'No. It means the three automated checks passed for that finding. Static analysis cannot prove the absence of vulnerabilities, and business-logic bugs are out of scope.'],
   ['Why would a fix fail verification?', 'The AI may patch the wrong line, introduce a new pattern Semgrep flags, or produce code that does not compile. Failed fixes are shown with the reason so you can retry or edit them.'],
@@ -136,7 +136,7 @@ export function HowItWorksPage() {
             <Icon name="lock" size={22} />
             <div>
               <h3>Privacy</h3>
-              <p>Code snippets around each finding are sent to Google Gemini to generate explanations and fixes. Do not upload code you are not allowed to share with a third-party AI service. Uploaded archives are deleted after scanning.</p>
+              <p>Code snippets around each finding are sent to Google Gemini to generate explanations and fixes. Do not upload code you are not allowed to share with a third-party AI service. Uploaded code is deleted once fixes are verified, or after 24 hours at the latest.</p>
             </div>
           </Reveal>
         </div>

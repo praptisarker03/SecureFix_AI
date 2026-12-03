@@ -131,7 +131,7 @@ export function NewScanPage() {
                 <span className="muted">or <u>browse your files</u> · max {MAX_MB} MB</span>
                 <span className="dz-hints">
                   <span><Icon name="check" size={12} strokeWidth={3} /> .zip only</span>
-                  <span><Icon name="check" size={12} strokeWidth={3} /> Deleted after the scan</span>
+                  <span><Icon name="check" size={12} strokeWidth={3} /> Deleted within 24 hours</span>
                 </span>
               </div>
             )}
@@ -168,8 +168,8 @@ export function NewScanPage() {
               <Icon name="info" size={20} />
               <p>
                 <strong>Code snippets will be sent to Google Gemini.</strong> For each finding, about 20 lines around the
-                vulnerable code are sent to generate the explanation and fix. The full archive is never sent and is
-                deleted from our server when the scan ends.
+                vulnerable code are sent to generate the explanation and fix. The full archive is never sent to Gemini. It is
+                kept on our server only until your fixes are verified, and deleted after 24 hours at the latest.
               </p>
             </div>
             <label className={`consent ${consent ? 'checked' : ''}`}>

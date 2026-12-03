@@ -3,10 +3,10 @@ export const SEVERITY_LABEL = { critical: 'Critical', high: 'High', medium: 'Med
 
 export const LANGUAGES = [
   { id: 'python', label: 'Python', rules: 'p/python, p/flask, p/django', check: 'python -m py_compile' },
-  { id: 'javascript', label: 'JavaScript / Node.js', rules: 'p/javascript, p/nodejs, p/express', check: 'node --check' },
+  { id: 'javascript', label: 'JavaScript / Node.js', rules: 'p/javascript, p/nodejs, p/expressjs', check: 'node --check' },
   { id: 'typescript', label: 'TypeScript', rules: 'p/typescript', check: 'tsc --noEmit' },
   { id: 'php', label: 'PHP', rules: 'p/php', check: 'php -l' },
-  { id: 'java', label: 'Java', rules: 'p/java, p/spring', check: 'javac' },
+  { id: 'java', label: 'Java', rules: 'p/java, p/findsecbugs', check: 'javac' },
 ]
 
 export function totalCount(counts) {

@@ -55,6 +55,18 @@ def select_one(table: str, **eq: str) -> Optional[Dict[str, Any]]:
     return rows[0] if rows else None
 
 
+def select_all(table: str, **eq: str) -> List[Dict[str, Any]]:
+    """Every row matching all `column=value` filters (up to 1000)."""
+    params = {**_filters(**eq), "select": "*", "limit": "1000"}
+    return _check(httpx.get(_url(table), headers=_headers(), params=params, timeout=10))
+
+
+def exists(table: str, **filters: str) -> bool:
+    """True if any row matches. Values are PostgREST filters, e.g. status="in.(open,fixed)"."""
+    params = {**filters, "select": "id", "limit": "1"}
+    return bool(_check(httpx.get(_url(table), headers=_headers(), params=params, timeout=10)))
+
+
 def insert(table: str, row: Dict[str, Any]) -> Dict[str, Any]:
     """Insert one row and return it as saved (with id and defaults)."""
     return _check(httpx.post(_url(table), headers=_headers(), json=row, timeout=10))[0]

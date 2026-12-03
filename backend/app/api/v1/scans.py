@@ -3,6 +3,8 @@ Scan endpoints.
 
 POST  /scans          upload a .zip, extract it safely, start the Semgrep job
 PATCH /findings/{id}  mark a finding as a false positive, or reopen it
+POST  /findings/{id}/fix  ask Gemini for a fix and save it on the finding
+POST  /findings/{id}/verify  apply the fix to a copy, re-scan and syntax-check it
 
 Reading projects, scans and findings needs no endpoint: the frontend reads them
 straight from Supabase, where Row Level Security returns only the user's rows.
@@ -20,21 +22,27 @@ from pydantic import BaseModel
 
 from app.api.deps import CurrentUser, get_verified_user
 from app.core.config import settings
-from app.services import db
+from app.services import ai_fix, db, source_store, verify
+from app.services.rate_limit import RateLimiter, wait_text
 from app.services.archive import LANGUAGE_EXTENSIONS, ArchiveError, safe_extract
 from app.services.scanner import run_scan
 
 router = APIRouter()
 
-BACKEND_ROOT = Path(__file__).resolve().parents[3]
+fix_limiter = RateLimiter(lambda: [(settings.AI_FIX_PER_MINUTE, 60), (settings.AI_FIX_PER_DAY, 24 * 60 * 60)])
+verify_limiter = RateLimiter(lambda: [(settings.VERIFY_PER_MINUTE, 60)])
+
+
+def _check_limit(limiter: RateLimiter, user: CurrentUser, action: str) -> None:
+    wait = limiter.hit(user.id)
+    if wait is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many {action} requests. Please try again in {wait_text(wait)}.",
+            headers={"Retry-After": str(wait)},
+        )
+
 MB = 1024 * 1024
-
-
-def scans_dir() -> Path:
-    if not settings.SCANS_DIR:
-        return Path(tempfile.gettempdir()) / "securefix-scans"
-    path = Path(settings.SCANS_DIR)
-    return path if path.is_absolute() else BACKEND_ROOT / path
 
 
 def _bad_request(detail: str) -> HTTPException:
@@ -125,10 +133,9 @@ def create_scan(
         except db.DatabaseError as exc:
             raise _db_unavailable() from exc
 
-        # 3. Move the source into the scan's own folder for the Semgrep job.
-        target = scans_dir() / scan["id"]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(work / "src"), str(target))
+        # 3. Move the source into the scan's own folder. It stays there for the
+        #    AI fix and verify steps (source_store decides when it is deleted).
+        target = source_store.store(scan["id"], work / "src")
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -161,4 +168,118 @@ def update_finding_status(
         finding = db.update("findings", str(finding_id), {"status": body.status}, user_id=user.id)
     except db.DatabaseError as exc:
         raise _db_unavailable() from exc
+
+    # The last pending finding was dismissed: the source is no longer needed
+    if body.status == "false_positive" and finding.get("scan_id"):
+        source_store.release_if_done(finding["scan_id"])
     return {"id": finding["id"], "status": finding["status"]}
+
+
+def _fixable_finding(finding_id: UUID, user: CurrentUser):
+    """The user's finding, its project's language and its stored source, or an HTTP error."""
+    try:
+        finding = db.select_one("findings", id=str(finding_id), user_id=user.id)
+        if not finding:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found")
+        project = db.select_one("projects", id=finding["project_id"], user_id=user.id)
+    except db.DatabaseError as exc:
+        raise _db_unavailable() from exc
+
+    if finding["status"] not in ("open", "fixed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only open findings can be fixed. Reopen it first.",
+        )
+    source = source_store.source_dir(finding["scan_id"])
+    if not source.is_dir():
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail=f"The uploaded code for this scan was deleted (it is kept for "
+                   f"{settings.SOURCE_RETENTION_HOURS} hours). Run a new scan to get AI fixes.",
+        )
+    return finding, (project["language"] if project else ""), source
+
+
+@router.post("/findings/{finding_id}/fix", summary="Generate an AI fix for a finding")
+def create_fix(finding_id: UUID, user: CurrentUser = Depends(get_verified_user)):
+    finding, language, source = _fixable_finding(finding_id, user)
+    _check_limit(fix_limiter, user, "AI fix")
+    try:
+        fix = ai_fix.generate_fix(finding, language, source)
+    except ai_fix.FixNotConfigured as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except ai_fix.FixRateLimited as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except ai_fix.FixError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    fields = {
+        "explanation": fix.explanation,
+        "attack": fix.attack,
+        "fix_before": fix.before,
+        "fix_after": fix.after,
+        "confidence": fix.confidence,
+        # A new fix has not been checked yet: clear any old result and wait for verify
+        "verification": None,
+        "status": "open",
+    }
+    try:
+        db.update("findings", str(finding_id), fields, user_id=user.id)
+    except db.DatabaseError as exc:
+        raise _db_unavailable() from exc
+    return {"id": str(finding_id), **fields, "start_line": fix.start_line, "end_line": fix.end_line}
+
+
+@router.post("/findings/{finding_id}/verify", summary="Verify a finding's AI fix")
+def verify_fix(finding_id: UUID, user: CurrentUser = Depends(get_verified_user)):
+    finding, language, source = _fixable_finding(finding_id, user)
+    if finding.get("fix_after") is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Generate an AI fix before verifying it.")
+    _check_limit(verify_limiter, user, "verification")
+
+    try:
+        result = verify.verify_fix(finding, language, source)
+    except verify.VerifyError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+    # A failed fix leaves the finding open, so it can be regenerated and verified again
+    new_status = "verified" if result["status"] == "passed" else "open"
+    also_verified = []
+    try:
+        db.update("findings", str(finding_id), {"verification": result, "status": new_status}, user_id=user.id)
+        if new_status == "verified":
+            also_verified = _verify_siblings(finding, result, user)
+    except db.DatabaseError as exc:
+        raise _db_unavailable() from exc
+
+    if new_status == "verified":
+        source_store.release_if_done(finding["scan_id"])
+    return {"id": str(finding_id), "status": new_status, "verification": result, "also_verified": also_verified}
+
+
+def _verify_siblings(finding: dict, result: dict, user: CurrentUser) -> list:
+    """Mark other findings fixed by the same patch as verified.
+
+    Semgrep often reports one line under several rules (for example
+    subprocess-injection and subprocess-shell-true). When the verified patch
+    covers such a finding's line and its rule no longer matches as often, the
+    same patch fixed it too.
+    """
+    first, last = result["patchedLines"]
+    resolved = set(result["resolvedRules"])
+    siblings = [
+        f for f in db.select_all("findings", scan_id=finding["scan_id"], file=finding["file"], user_id=user.id)
+        if f["id"] != finding["id"]
+        and f["status"] in ("open", "fixed")
+        and f["rule"] in resolved
+        and first <= int(f["line"]) <= last
+    ]
+    for sibling in siblings:
+        db.update("findings", sibling["id"], {
+            "status": "verified",
+            "fix_before": finding["fix_before"],
+            "fix_after": finding["fix_after"],
+            "confidence": finding.get("confidence"),
+            "verification": {**result, "resolvedBy": finding["id"]},
+        }, user_id=user.id)
+    return [s["id"] for s in siblings]

@@ -11,12 +11,6 @@ const PAGE_SIZE = 1000
 // Findings that still need attention (not fixed, verified or dismissed)
 const OPEN = 'open'
 
-class BackendNotConnectedError extends Error {
-  constructor(feature) {
-    super(`${feature} is not available yet. It arrives with the AI fix step.`)
-  }
-}
-
 // Reads every row of a table. Row Level Security returns only the user's own rows.
 async function fetchAll(table, order) {
   const rows = []
@@ -74,7 +68,8 @@ function buildState(projectRows, scanRows, findingRows) {
     explanation: f.explanation,
     attack: f.attack,
     before: lines(f.fix_before || f.snippet),
-    after: f.fix_after ? lines(f.fix_after) : null,
+    // '' is a real fix (the AI removed the lines), so only null means "no fix yet"
+    after: f.fix_after != null ? lines(f.fix_after) : null,
     confidence: f.confidence,
     verification: f.verification,
     status: f.status,
@@ -223,6 +218,27 @@ export function DataProvider({ children }) {
     [refresh]
   )
 
+  // Asks the backend for a Gemini fix; it is saved on the finding, then reloaded
+  const generateFix = useCallback(
+    async (id) => {
+      await apiFetch(`/findings/${id}/fix`, { method: 'POST' })
+      await refresh()
+    },
+    [refresh]
+  )
+
+  // Applies the fix to a copy of the file, re-scans and syntax-checks it (about 10 s)
+  const applyFix = useCallback(
+    async (id) => {
+      try {
+        return await apiFetch(`/findings/${id}/verify`, { method: 'POST' })
+      } finally {
+        await refresh()
+      }
+    },
+    [refresh]
+  )
+
   const value = useMemo(
     () => ({
       ...data,
@@ -236,16 +252,14 @@ export function DataProvider({ children }) {
 
       startScan,
       setFindingStatus,
-      // TODO(step 5): POST /findings/{id}/fix, then GET its verification
-      applyFix: async () => {
-        throw new BackendNotConnectedError('Applying a fix')
-      },
+      generateFix,
+      applyFix,
 
       fpRules,
       addFpRule: (rule) => setFpRules((r) => [...r, { ...rule, id: `r${Date.now()}` }]),
       removeFpRule: (id) => setFpRules((r) => r.filter((x) => x.id !== id)),
     }),
-    [data, loading, loadError, refresh, evaluation, startScan, setFindingStatus, fpRules]
+    [data, loading, loadError, refresh, evaluation, startScan, setFindingStatus, generateFix, applyFix, fpRules]
   )
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

@@ -24,10 +24,15 @@ def semgrep_result(check_id="python.lang.security.audit.subprocess-shell-true", 
 
 
 @pytest.fixture
-def project(tmp_path):
-    (tmp_path / "app").mkdir()
-    (tmp_path / "app" / "views.py").write_text("import subprocess\nsubprocess.call(cmd, shell=True)\n")
-    return tmp_path
+def project(tmp_path, monkeypatch):
+    """Source stored the way POST /scans stores it: <SCANS_DIR>/<scan_id>/src"""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SCANS_DIR", str(tmp_path / "scans"))
+    src = tmp_path / "scans" / "scan-1" / "src"
+    (src / "app").mkdir(parents=True)
+    (src / "app" / "views.py").write_text("import subprocess\nsubprocess.call(cmd, shell=True)\n")
+    return src
 
 
 # ---------------------------------------------------------------------------
@@ -122,7 +127,14 @@ def test_run_scan_saves_findings_and_finishes(project, job_db, monkeypatch):
     assert final["status"] == "done" and final["progress"] == 100
     assert final["counts"] == {"critical": 0, "high": 1, "medium": 0, "low": 0}
     assert final["log"][0] == "Extracted 1 file"
-    assert not project.exists()  # source deleted after the scan
+    assert project.exists()  # kept for the AI fix and verify steps
+
+
+def test_run_scan_without_findings_deletes_source(project, job_db, monkeypatch):
+    monkeypatch.setattr(scanner, "run_semgrep", lambda folder, language: {"results": []})
+    scanner.run_scan("scan-1", "proj-1", "user-1", "python", project, [])
+    assert job_db["updates"][-1]["status"] == "done"
+    assert not project.parent.exists()
 
 
 def test_run_scan_marks_failure(project, job_db, monkeypatch):
@@ -136,7 +148,7 @@ def test_run_scan_marks_failure(project, job_db, monkeypatch):
     assert final["status"] == "failed"
     assert final["error"] == "Semgrep is not installed"
     assert job_db["findings"] == []
-    assert not project.exists()
+    assert not project.parent.exists()  # failed scans keep nothing
 
 
 def test_run_scan_hides_unexpected_error_details(project, job_db, monkeypatch):
@@ -169,8 +181,47 @@ def test_semgrep_does_not_skip_gitignored_files(monkeypatch, tmp_path):
 
 
 def test_default_scans_dir_is_outside_backend(monkeypatch):
-    from app.api.v1 import scans
     from app.core.config import settings
+    from app.services import source_store
 
     monkeypatch.setattr(settings, "SCANS_DIR", "")
-    assert not scans.scans_dir().resolve().is_relative_to(scans.BACKEND_ROOT)
+    assert not source_store.scans_dir().resolve().is_relative_to(source_store.BACKEND_ROOT)
+
+
+def _fake_semgrep_output(monkeypatch, stdout):
+    from app.services import semgrep as sg
+
+    class Done:
+        returncode = 7
+        stderr = ""
+
+    Done.stdout = stdout
+    monkeypatch.setattr(sg.subprocess, "run", lambda cmd, **kwargs: Done())
+    return sg
+
+
+def test_missing_rule_pack_fails_the_scan(monkeypatch, tmp_path):
+    """Regression: a 404 rule pack made every JavaScript scan report 0 findings."""
+    out = '{"results": [], "errors": [{"type": "SemgrepError", "message": "Failed to download configuration from https://semgrep.dev/c/p/express HTTP 404."}]}'
+    sg = _fake_semgrep_output(monkeypatch, out)
+    with pytest.raises(SemgrepError, match="could not load its rules"):
+        sg.run_semgrep(tmp_path, "javascript")
+
+
+def test_parse_errors_in_user_files_do_not_fail_the_scan(monkeypatch, tmp_path):
+    out = '{"results": [], "errors": [{"type": ["PartialParsing", []], "message": "Syntax error at line app.py:3"}]}'
+    sg = _fake_semgrep_output(monkeypatch, out)
+    assert sg.run_semgrep(tmp_path, "python")["errors"]
+
+
+def test_rulesets_match_frontend():
+    import re
+    from pathlib import Path
+
+    from app.services.semgrep import RULESETS
+
+    constants = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "constants.js").read_text()
+    for language, packs in RULESETS.items():
+        line = next(l for l in constants.splitlines() if f"id: '{language}'" in l)
+        shown = re.search(r"rules: '([^']*)'", line).group(1)
+        assert set(shown.split(", ")) <= set(packs), (language, shown)

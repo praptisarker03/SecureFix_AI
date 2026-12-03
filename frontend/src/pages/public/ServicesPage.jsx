@@ -27,8 +27,8 @@ const SERVICES = [
     icon: 'upload',
     title: 'Secure code upload',
     status: 'ui',
-    text: 'Upload a project as a .zip. It is size-checked, unpacked in an isolated temp folder and deleted after the scan.',
-    points: ['Zip-slip protection', 'Source files only', 'Nothing kept after scanning'],
+    text: 'Upload a project as a .zip. It is size-checked, unpacked in an isolated temp folder and deleted within 24 hours.',
+    points: ['Zip-slip protection', 'Source files only', 'Deleted within 24 hours'],
   },
   {
     category: 'detect',
