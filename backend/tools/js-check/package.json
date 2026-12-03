@@ -1,0 +1,10 @@
+{
+  "name": "securefix-js-check",
+  "private": true,
+  "description": "Finds undefined names in JavaScript files for fix verification (backend/app/services/verify.py)",
+  "type": "module",
+  "dependencies": {
+    "eslint": "^10.10.0",
+    "globals": "^17.12.0"
+  }
+}

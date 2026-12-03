@@ -195,3 +195,51 @@ def test_needs_a_fix(source, semgrep):
 def test_refuses_paths_outside_source(source, semgrep):
     with pytest.raises(VerifyError, match="not in the uploaded code"):
         verify.verify_fix(finding(file="../x.py"), "python", source)
+
+
+# ---------------------------------------------------------------------------
+# Undefined names in JavaScript (real ESLint in tools/js-check)
+# ---------------------------------------------------------------------------
+needs_js_check = pytest.mark.skipif(
+    not shutil.which("node") or not (verify.JS_CHECK_DIR / "node_modules" / "eslint").is_dir(),
+    reason="run npm install in backend/tools/js-check",
+)
+
+JS_BEFORE = 'const crypto = require("crypto")\napp.get("/", () => crypto.createHash("md5"))\n'
+
+
+@needs_js_check
+def test_javascript_missing_import_fails(tmp_path):
+    b, a = files(tmp_path, "s.js", JS_BEFORE, JS_BEFORE.replace('crypto.createHash("md5")', 'createHash("sha256")'))
+    result = syntax_check(b, a, tmp_path)
+    assert result["ok"] is False and "'createHash'" in result["detail"] and "'app'" not in result["detail"]
+
+
+@needs_js_check
+def test_javascript_names_already_undefined_are_fine(tmp_path):
+    b, a = files(tmp_path, "s.js", JS_BEFORE, JS_BEFORE.replace("md5", "sha256"))
+    result = syntax_check(b, a, tmp_path)
+    assert result["ok"] is True and "no undefined names" in result["detail"]
+
+
+@needs_js_check
+def test_javascript_modules_and_globals(tmp_path):
+    before = 'import express from "express"\nexport const app = express()\n'
+    after = before + 'app.get("/", (req, res) => res.send(JSON.stringify(process.env.X) + window.name))\n'
+    b, a = files(tmp_path, "m.mjs", before, after)
+    assert syntax_check(b, a, tmp_path)["ok"] is True
+
+
+@needs_js_check
+def test_jsx_undefined_component_value(tmp_path):
+    b, a = files(tmp_path, "c.jsx", "export const A = () => <div>{1}</div>\n", "export const A = () => <div>{escape(x)}</div>\n")
+    detail = syntax_check(b, a, tmp_path)["detail"]
+    assert "'x'" in detail
+
+
+def test_javascript_without_eslint_is_reported(tmp_path, monkeypatch):
+    monkeypatch.setattr(verify, "JS_CHECK_DIR", tmp_path / "missing")
+    b, a = files(tmp_path, "s.js", "const a = 1\n", "const a = b\n")
+    result = syntax_check(b, a, tmp_path)
+    if shutil.which("node"):
+        assert result["ok"] is True and "npm install in backend/tools/js-check" in result["detail"]

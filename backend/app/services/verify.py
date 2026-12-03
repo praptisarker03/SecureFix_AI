@@ -12,6 +12,7 @@ Semgrep run. Syntax checkers only parse or compile, they never run the code.
 """
 
 import ast
+import json
 import re
 import shutil
 import subprocess
@@ -127,27 +128,66 @@ CHECKERS = {
 }
 
 
-def undefined_names(path: Path) -> Counter:
+def python_undefined_names(path: Path) -> Optional[Counter]:
     """Names used but never defined or imported (pyflakes; reads the code, never runs it)."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"), path.name)
     except SyntaxError:
-        return Counter()
+        return None
     found = pyflakes_checker.Checker(tree, filename=path.name).messages
     return Counter(m.message_args[0] for m in found if isinstance(m, pyflakes_messages.UndefinedName))
 
 
+JS_CHECK_DIR = Path(__file__).resolve().parents[2] / "tools" / "js-check"
+JS_SUFFIXES = {".js", ".mjs", ".cjs", ".jsx"}
+
+
+def js_undefined_names(before: Path, after: Path) -> Tuple[Optional[Counter], Optional[Counter], str]:
+    """ESLint no-undef on both files (tools/js-check). Returns (before, after, why_not_checked)."""
+    node = shutil.which("node")
+    if not node:
+        return None, None, "node is not installed on the server"
+    if not (JS_CHECK_DIR / "node_modules" / "eslint").is_dir():
+        return None, None, "run npm install in backend/tools/js-check"
+    code, output = _run_checker([node, str(JS_CHECK_DIR / "check.mjs"), str(before), str(after)], JS_CHECK_DIR)
+    try:
+        names = json.loads(output) if code == 0 else {}
+    except ValueError:
+        names = {}
+    found = [names.get(str(path)) for path in (before, after)]
+    if any(n is None for n in found):
+        return None, None, "ESLint could not read the file"
+    return Counter(found[0]), Counter(found[1]), ""
+
+
+def undefined_names(before: Path, after: Path) -> Tuple[Optional[Counter], Optional[Counter], str]:
+    suffix = after.suffix.lower()
+    if suffix == ".py":
+        return python_undefined_names(before), python_undefined_names(after), ""
+    if suffix in JS_SUFFIXES:
+        return js_undefined_names(before, after)
+    return None, None, ""
+
+
 def syntax_check(before_path: Path, after_path: Path, work: Path) -> Dict[str, Any]:
     result = _compile_check(before_path, after_path, work)
-    if result["ok"] and after_path.suffix.lower() == ".py":
-        # Compiling does not notice a missing import (json.loads without import json),
-        # which would crash at runtime. Only names the patch added count.
-        added = undefined_names(after_path) - undefined_names(before_path)
+    if not result["ok"]:
+        return result
+
+    # Compiling does not notice a missing import (json.loads without import json),
+    # which would crash at runtime. Only names the patch added count: names that
+    # were already undefined (defined in another file, for example) are fine.
+    before, after, why_not = undefined_names(before_path, after_path)
+    if after is not None:
+        added = after - (before or Counter())
         if added:
             names = ", ".join(f"'{n}'" for n in sorted(added))
             return {"ok": False, "detail": f"The patch uses {names}, which is not defined or imported in the file."}
         if not result.get("skipped"):
-            result = {**result, "detail": "The patched file compiles and uses no undefined names."}
+            return {**result, "detail": result["detail"].rstrip(".") + " and uses no undefined names."}
+        return {**result, "detail": result["detail"] + " The patch adds no undefined names."}
+    if why_not:
+        return {**result, "detail": result["detail"] + f" Undefined names not checked: {why_not}."}
     return result
 
 

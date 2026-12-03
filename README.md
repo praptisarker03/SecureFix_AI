@@ -193,6 +193,7 @@ cd backend
 python -m venv .venv
 .venv\Scripts\Activate.ps1          # Windows  (Linux/macOS: source .venv/bin/activate)
 pip install -r requirements-dev.txt
+npm install --prefix tools/js-check  # ESLint for verifying JavaScript fixes (needs Node.js)
 copy .env.example .env              # then fill in SUPABASE_URL and SUPABASE_ANON_KEY
 uvicorn app.main:app --reload --port 8000
 pytest                               # run tests
